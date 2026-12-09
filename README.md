@@ -11,9 +11,9 @@ Done:
 - PC
 - SP
 - PSR
+- Decoder
 
 To do:
-- Decoder
 - Control
 - Memories
 - Branches
