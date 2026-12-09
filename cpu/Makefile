@@ -8,7 +8,7 @@ RTL_DIR := rtl
 TB_DIR := tb
 BUILD_DIR := build
 
-all: alu register_file pc sp
+all: alu register_file pc sp psr
 
 register_file: $(BUILD_DIR)/register_file_tb.vvp
 	$(VVP) $<
@@ -20,6 +20,9 @@ pc: $(BUILD_DIR)/pc_tb.vvp
 	$(VVP) $<
 
 sp: $(BUILD_DIR)/sp_tb.vvp
+	$(VVP) $<
+
+psr: $(BUILD_DIR)/psr_tb.vvp
 	$(VVP) $<
 
 wave-%: %
@@ -38,4 +41,5 @@ clean:
 				alu wave-alu \
 				pc wave-pc \
 				sp wave-sp \
+				psr wave-psr\
 
