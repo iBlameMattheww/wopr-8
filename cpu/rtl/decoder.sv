@@ -21,7 +21,32 @@ module decoder (
 
 
   always_comb begin : DecoderCombinational
+    rd = 3'd0;
+    rs = 3'd0;
+    shamt = 3'd0;
+    dir = 1'd0;
+    immediate = 8'd0;
+    address = 11'd0;
+    illegal_instruction = 1'd0;
 
+    opcode = instruction[15:11];
+    if (R_OPS[opcode]) begin
+      if (instruction[0]) begin
+        illegal_instruction = 1'd1;  // Bit 0 is reserved and must be 0 
+      end else begin
+        rd = instruction[10:8];
+        rs = instruction[7:5];
+        shamt = instruction[4:2];
+        dir = instruction[1];
+      end
+    end else if (I_OPS[opcode]) begin
+      rd = instruction[10:8];
+      immediate = instruction[7:0];
+    end else if (J_OPS[opcode]) begin
+      address = instruction[10:0];
+    end else begin
+      illegal_instruction = 1'd1;
+    end
   end
 
 endmodule
