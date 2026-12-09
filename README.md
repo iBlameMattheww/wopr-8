@@ -10,6 +10,7 @@ Done:
 - ALU
 - PC
 - SP
+- PSR
 
 To do:
 - Decoder
