@@ -8,7 +8,7 @@ RTL_DIR := rtl
 TB_DIR := tb
 BUILD_DIR := build
 
-all: alu register_file pc sp psr
+all: alu register_file pc sp psr decoder
 
 register_file: $(BUILD_DIR)/register_file_tb.vvp
 	$(VVP) $<
@@ -23,6 +23,9 @@ sp: $(BUILD_DIR)/sp_tb.vvp
 	$(VVP) $<
 
 psr: $(BUILD_DIR)/psr_tb.vvp
+	$(VVP) $<
+
+decoder: $(BUILD_DIR)/decoder_tb.vvp
 	$(VVP) $<
 
 wave-%: %
@@ -42,4 +45,5 @@ clean:
 				pc wave-pc \
 				sp wave-sp \
 				psr wave-psr\
+				decoder wave-decoder\
 

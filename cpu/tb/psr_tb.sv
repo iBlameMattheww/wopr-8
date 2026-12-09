@@ -150,4 +150,10 @@ module psr_tb;
   end
 
 
+  initial begin
+    $dumpfile("build/psr_tb.vcd");
+    $dumpvars(0, psr_tb);
+  end
+
+
 endmodule
