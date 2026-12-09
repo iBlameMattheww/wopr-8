@@ -106,7 +106,6 @@ module decoder_tb;
         16'b10101011_00101010,  // R instruction: Add, rd = 3, rs = 1, shamt = 2, dir = 1
         5'b10101, 3'b011, 3'b001, 3'b010, 1'b1, 8'd0, 11'd0, 1'b0);
 
-    #10;
     check_decoder_result(16'b10101011_00101011,  // R instruction with reserved bit = 1
                          5'b10101, 3'd0, 3'd0, 3'd0, 1'd0, 8'd0, 11'd0, 1'b1);
 
