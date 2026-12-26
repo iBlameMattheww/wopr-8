@@ -57,11 +57,11 @@ module control_unit (
   localparam logic [1:0] SP_INCREMENT = 2'd1;
   localparam logic [1:0] SP_DECREMENT = 2'd2;
 
-  localparam logic MEM_DATA_SELECT_RS = 2'b0;
-  localparam logic MEM_DATA_SELECT_IMM8 = 2'b1;
+  localparam logic MEM_DATA_SELECT_RS = 1'b0;
+  localparam logic MEM_DATA_SELECT_IMM8 = 1'b1;
 
-  localparam logic MEM_ADDRESS_SELECT_RD = 2'b0;
-  localparam logic MEM_ADDRESS_SELECT_RS = 2'b1;
+  localparam logic MEM_ADDRESS_SELECT_RD = 1'b0;
+  localparam logic MEM_ADDRESS_SELECT_RS = 1'b1;
 
 
   always_ff @(posedge clk) begin : ControlUnit
@@ -82,7 +82,7 @@ module control_unit (
       memory_write_enable = 1'b0;
       halted = 1'b0;
       writeback_select = WB_ALU;
-      memory_data_select = MEM_DATA_SELECT_RD;
+      memory_data_select = MEM_DATA_SELECT_RS;
       memory_address_select = MEM_ADDRESS_SELECT_RD;
       pc_operation = PC_HOLD;
       sp_operation = SP_HOLD;
@@ -132,37 +132,58 @@ module control_unit (
           end else begin
             // Handle non-ALU operations here
             case (opcode)
-              5'b10010:   // LOAD instruction
-                writeback_select = WB_MEM;
+              5'b10010: begin   // LOAD instruction
+                memory_address_select = MEM_ADDRESS_SELECT_RS;
                 memory_read_enable = 1'b1;
                 next_state = MEMORY_WRITEBACK;
+              end
 
-              5'b10001:   // LDI instruction
+              5'b10001: begin   // LDI instruction
                 writeback_select = WB_IMM8;
-                memory_read_enable = 1'b1;
+                register_write_enable = 1'b1;
                 pc_operation = PC_INCREMENT;
+              end
 
-              5'b10000:   // STORE instruction
+              5'b10000: begin   // STORE instruction
                 memory_address_select = MEM_ADDRESS_SELECT_RD;
                 memory_data_select = MEM_DATA_SELECT_RS;
                 memory_write_enable = 1'b1;
                 pc_operation = PC_INCREMENT;
+              end
 
-              5'b01111:   // STI instruction
+              5'b01111: begin   // STI instruction
                 memory_address_select = MEM_ADDRESS_SELECT_RD;
                 memory_data_select = MEM_DATA_SELECT_IMM8;
                 memory_write_enable = 1'b1;
                 pc_operation = PC_INCREMENT;
+              end
 
-              5'b01110:   // MOVE instruction
+              5'b01110: begin   // MOVE instruction
                 writeback_select = WB_REGISTER;
-                memory_write_enable = 1'b1;
+                register_write_enable = 1'b1;
                 pc_operation = PC_INCREMENT;
+              end
 
+              5'b00101: begin   // JMP instruction
+                pc_operation = PC_LOAD;
+              end
+
+              5'b00100: begin   // JZ instruction
+                pc_operation = psr[0] ? PC_LOAD : PC_INCREMENT;
+              end
+
+              5'b00011: begin   // JNZ instruction
+                pc_operation = psr[0] ? PC_INCREMENT : PC_LOAD;
+              end
+
+              5'b00001: begin   // NOP instruction
+                pc_operation = PC_HOLD;
+              end
               
               default: begin
               end
             endcase
+          end
         end
 
         MEMORY_WRITEBACK: begin
