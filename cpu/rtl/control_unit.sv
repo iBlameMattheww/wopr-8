@@ -46,9 +46,13 @@ module control_unit (
   localparam logic [1:0] WB_IMM8 = 2'd1;
   localparam logic [1:0] WB_MEM = 2'd2;
 
-  localparam logic [1:0] PC_INCREMENT = 2'd0;
-  localparam logic [1:0] PC_BRANCH = 2'd1;
-  localparam logic [1:0] PC_JUMP = 2'd2;
+  localparam logic [1:0] PC_HOLD = 2'd0;
+  localparam logic [1:0] PC_INCREMENT = 2'd1;
+  localparam logic [1:0] PC_LOAD = 2'd2;
+
+  localparam logic [1:0] SP_HOLD = 2'd0;
+  localparam logic [1:0] SP_INCREMENT = 2'd1;
+  localparam logic [1:0] SP_DECREMENT = 2'd2;
 
   always_ff @(posedge clk) begin : ControlUnit
     if (reset)
@@ -59,6 +63,18 @@ module control_unit (
 
     always_comb begin
       next_state = current_state;
+
+      // Default signal assignments
+      register_write_enable = 1'b0;
+      flag_write_enable = 1'b0;
+      alu_select = 1'b0;
+      memory_read_enable = 1'b0;
+      memory_write_enable = 1'b0;
+      halted = 1'b0;
+      writeback_select = WB_ALU;
+      pc_operation = PC_HOLD;
+      sp_operation = SP_HOLD;
+      alu_op = ALU_ADD;
 
       case (current_state)
         DECODE_EXECUTE: begin
@@ -74,7 +90,7 @@ module control_unit (
               5'b10101, 5'b10100: 
                 alu_op = ALU_ADD;
             
-              5'b10110:
+              5'b10011:
                 alu_op = ALU_SUB;
 
               5'b01101, 5'b01100:
@@ -92,7 +108,7 @@ module control_unit (
               5'b00110:
                 alu_op = ALU_SHIFT;
 
-              5'b00100:
+              5'b00010:
                 alu_op = ALU_SUB;               // CMP instruction uses subtraction to set flags
                 register_write_enable = 1'b0;   // CMP instruction does not write to a register
               
