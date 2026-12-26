@@ -4,6 +4,7 @@ module control_unit (
 
     input logic illegal_instruction,
     input logic [4:0] opcode,
+    input logic [7:0] sp,
     input logic [7:0] psr,
 
     output logic register_write_enable,
@@ -13,6 +14,8 @@ module control_unit (
     output logic memory_address_select,
     output logic memory_read_enable,
     output logic memory_write_enable,
+    output logic stack_overflow,
+    output logic stack_underflow,
     output logic halted,
 
     output logic [1:0] writeback_select,
@@ -36,6 +39,9 @@ module control_unit (
   localparam logic [31:0] R_OPS = 32'b00000011_00101101_01101010_11000111;
   localparam logic [31:0] I_OPS = 32'b00000000_00010010_10010101_00000000;
 
+  localparam logic [7:0] STACK_TOP = 8'hDF;
+  localparam logic [7:0] STACK_MIN = 8'h80;
+
   localparam logic [3:0] ALU_ADD   = 4'd0;
   localparam logic [3:0] ALU_SUB   = 4'd1;
   localparam logic [3:0] ALU_AND   = 4'd2;
@@ -57,11 +63,13 @@ module control_unit (
   localparam logic [1:0] SP_INCREMENT = 2'd1;
   localparam logic [1:0] SP_DECREMENT = 2'd2;
 
+  localparam logic [1:0] MEM_ADDRESS_SELECT_RD = 2'd0;
+  localparam logic [1:0] MEM_ADDRESS_SELECT_RS = 2'd1;
+  localparam logic [1:0] MEM_ADDRESS_SELECT_SP = 2'd2;
+  localparam logic [1:0] MEM_ADDRESS_SELECT_SP_NEXT = 2'd3;
+
   localparam logic MEM_DATA_SELECT_RS = 1'b0;
   localparam logic MEM_DATA_SELECT_IMM8 = 1'b1;
-
-  localparam logic MEM_ADDRESS_SELECT_RD = 1'b0;
-  localparam logic MEM_ADDRESS_SELECT_RS = 1'b1;
 
 
   always_ff @(posedge clk) begin : ControlUnit
@@ -87,6 +95,8 @@ module control_unit (
       pc_operation = PC_HOLD;
       sp_operation = SP_HOLD;
       alu_op = ALU_ADD;
+      stack_underflow = 1'b0;
+      stack_overflow = 1'b0;
 
       case (current_state)
         DECODE_EXECUTE: begin
@@ -120,9 +130,10 @@ module control_unit (
               5'b00110:   // SHIFT instruction
                 alu_op = ALU_SHIFT;
 
-              5'b00010:   // CMP instruction
+              5'b00010: begin   // CMP instruction
                 alu_op = ALU_SUB;               // CMP instruction uses subtraction to set flags
                 register_write_enable = 1'b0;   // CMP instruction does not write to a register
+              end
 
               default: begin
               end
@@ -169,7 +180,7 @@ module control_unit (
               end
 
               5'b00100: begin   // JZ instruction
-                pc_operation = psr[0] ? PC_LOAD : PC_INCREMENT;
+                pc_operation = psr[0] ? PC_LOAD : PC_INCREMENT;   // PSR[0] is the zero flag
               end
 
               5'b00011: begin   // JNZ instruction
@@ -177,7 +188,36 @@ module control_unit (
               end
 
               5'b00001: begin   // NOP instruction
-                pc_operation = PC_HOLD;
+                pc_operation = PC_INCREMENT;
+              end
+
+              5'b11001: begin   // PUSH instruction
+                if (sp < STACK_MIN) begin
+                  stack_overflow = 1'b1;
+                  halted = 1'b1;
+                  next_state = HALTED;
+                end else begin
+                  memory_address_select = MEM_ADDRESS_SELECT_SP;
+                  memory_data_select = MEM_DATA_SELECT_RS;
+                  memory_write_enable = 1'b1;
+
+                  sp_operation = SP_DECREMENT;
+                  pc_operation = PC_INCREMENT;
+                end
+              end
+
+              5'b11000: begin   // POP instruction
+                if (sp > STACK_MAX) begin
+                  stack_underflow = 1'b1;
+                  halted = 1'b1;
+                  next_state = HALTED;
+                end else begin
+                  memory_address_select = MEM_ADDRESS_SELECT_SP_NEXT;
+                  memory_read_enable = 1'b1;
+
+                  sp_operation = SP_INCREMENT;
+                  next_state = MEMORY_WRITEBACK;
+                end
               end
               
               default: begin
