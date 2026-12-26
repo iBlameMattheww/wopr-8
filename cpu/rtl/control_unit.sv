@@ -9,6 +9,8 @@ module control_unit (
     output logic register_write_enable,
     output logic flag_write_enable,
     output logic alu_select,
+    output logic memory_data_select,
+    output logic memory_address_select,
     output logic memory_read_enable,
     output logic memory_write_enable,
     output logic halted,
@@ -45,6 +47,7 @@ module control_unit (
   localparam logic [1:0] WB_ALU = 2'd0;
   localparam logic [1:0] WB_IMM8 = 2'd1;
   localparam logic [1:0] WB_MEM = 2'd2;
+  localparam logic [1:0] WB_REGISTER = 2'd3;
 
   localparam logic [1:0] PC_HOLD = 2'd0;
   localparam logic [1:0] PC_INCREMENT = 2'd1;
@@ -53,6 +56,13 @@ module control_unit (
   localparam logic [1:0] SP_HOLD = 2'd0;
   localparam logic [1:0] SP_INCREMENT = 2'd1;
   localparam logic [1:0] SP_DECREMENT = 2'd2;
+
+  localparam logic MEM_DATA_SELECT_RS = 2'b0;
+  localparam logic MEM_DATA_SELECT_IMM8 = 2'b1;
+
+  localparam logic MEM_ADDRESS_SELECT_RD = 2'b0;
+  localparam logic MEM_ADDRESS_SELECT_RS = 2'b1;
+
 
   always_ff @(posedge clk) begin : ControlUnit
     if (reset)
@@ -72,6 +82,8 @@ module control_unit (
       memory_write_enable = 1'b0;
       halted = 1'b0;
       writeback_select = WB_ALU;
+      memory_data_select = MEM_DATA_SELECT_RD;
+      memory_address_select = MEM_ADDRESS_SELECT_RD;
       pc_operation = PC_HOLD;
       sp_operation = SP_HOLD;
       alu_op = ALU_ADD;
@@ -87,37 +99,78 @@ module control_unit (
             pc_operation = PC_INCREMENT;
 
             case (opcode)
-              5'b10101, 5'b10100: 
+              5'b10101, 5'b10100:   // ADD instruction
                 alu_op = ALU_ADD;
             
-              5'b10011:
+              5'b10011:   // SUB instruction
                 alu_op = ALU_SUB;
 
-              5'b01101, 5'b01100:
+              5'b01101, 5'b01100:   // AND instruction
                 alu_op = ALU_AND;
 
-              5'b01011, 5'b01010:
+              5'b01011, 5'b01010:   // OR instruction
                 alu_op = ALU_OR;
 
-              5'b01001, 5'b01000:
+              5'b01001, 5'b01000:   // XOR instruction
                 alu_op = ALU_XOR;
 
-              5'b00111:
+              5'b00111:   // NOT instruction
                 alu_op = ALU_NOT;
 
-              5'b00110:
+              5'b00110:   // SHIFT instruction
                 alu_op = ALU_SHIFT;
 
-              5'b00010:
+              5'b00010:   // CMP instruction
                 alu_op = ALU_SUB;               // CMP instruction uses subtraction to set flags
                 register_write_enable = 1'b0;   // CMP instruction does not write to a register
+
+              default: begin
+              end
               
             endcase
 
-          end
+          end else begin
+            // Handle non-ALU operations here
+            case (opcode)
+              5'b10010:   // LOAD instruction
+                writeback_select = WB_MEM;
+                memory_read_enable = 1'b1;
+                next_state = MEMORY_WRITEBACK;
+
+              5'b10001:   // LDI instruction
+                writeback_select = WB_IMM8;
+                memory_read_enable = 1'b1;
+                pc_operation = PC_INCREMENT;
+
+              5'b10000:   // STORE instruction
+                memory_address_select = MEM_ADDRESS_SELECT_RD;
+                memory_data_select = MEM_DATA_SELECT_RS;
+                memory_write_enable = 1'b1;
+                pc_operation = PC_INCREMENT;
+
+              5'b01111:   // STI instruction
+                memory_address_select = MEM_ADDRESS_SELECT_RD;
+                memory_data_select = MEM_DATA_SELECT_IMM8;
+                memory_write_enable = 1'b1;
+                pc_operation = PC_INCREMENT;
+
+              5'b01110:   // MOVE instruction
+                writeback_select = WB_REGISTER;
+                memory_write_enable = 1'b1;
+                pc_operation = PC_INCREMENT;
+
+              
+              default: begin
+              end
+            endcase
         end
 
         MEMORY_WRITEBACK: begin
+          writeback_select = WB_MEM;
+          register_write_enable = 1'b1;
+          pc_operation = PC_INCREMENT;
+
+          next_state = DECODE_EXECUTE;
         end
 
         HALTED: begin
