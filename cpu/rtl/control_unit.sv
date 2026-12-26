@@ -2,12 +2,32 @@ module control_unit (
     input logic clk,
     input logic reset,
 
+    input logic illegal_instruction,
     input logic [4:0] opcode,
     input logic [7:0] psr,
 
+    output logic register_write_enable,
+    output logic flag_write_enable,
     output logic alu_select,
+    output logic memory_read_enable,
+    output logic memory_write_enable,
+    output logic halted,
+
+    output logic [1:0] writeback_select,
+    output logic [1:0] pc_operation,
+    output logic [1:0] sp_operation,
+
     output logic [3:0] alu_op
 );
+
+
+  typedef enum logic [1:0] {
+    DECODE_EXECUTE,
+    MEMORY_WRITEBACK,
+    HALTED
+  } state_t;
+
+  state_t current_state, next_state;
 
 
   localparam logic [31:0] ALU_OPS = 32'b00000000_00111000_00111111_11000100;
@@ -22,25 +42,77 @@ module control_unit (
   localparam logic [3:0] ALU_NOT   = 4'd5;
   localparam logic [3:0] ALU_SHIFT = 4'd6;
 
+  localparam logic [1:0] WB_ALU = 2'd0;
+  localparam logic [1:0] WB_IMM8 = 2'd1;
+  localparam logic [1:0] WB_MEM = 2'd2;
+
+  localparam logic [1:0] PC_INCREMENT = 2'd0;
+  localparam logic [1:0] PC_BRANCH = 2'd1;
+  localparam logic [1:0] PC_JUMP = 2'd2;
+
   always_ff @(posedge clk) begin : ControlUnit
-    if (reset) begin
-      alu_op <= 4'd0;
-    end else begin
-      if (psr & 8'b11111100) begin
-        // halt 
-      end else begin
-        if (ALU_OPS[opcode]) begin
-          if (R_OPS[opcode]) begin
-            alu_select <= 1;  // tell mult to use RS from register file
-          end
-          case (opcode)
-            5'b10101, 5'b10100: begin
-              alu_op = 4'd0;
-            end
-          endcase
-        end
-      end
+    if (reset)
+      current_state <= DECODE_EXECUTE;
+    else
+      current_state <= next_state;
     end
-  end
+
+    always_comb begin
+      next_state = current_state;
+
+      case (current_state)
+        DECODE_EXECUTE: begin
+          if (ALU_OPS[opcode]) begin
+            alu_select = R_OPS[opcode]; // 1 is for R-type instructions used in the mult
+
+            writeback_select = WB_ALU;
+            register_write_enable = 1'b1;
+            flag_write_enable = 1'b1;
+            pc_operation = PC_INCREMENT;
+
+            case (opcode)
+              5'b10101, 5'b10100: 
+                alu_op = ALU_ADD;
+            
+              5'b10110:
+                alu_op = ALU_SUB;
+
+              5'b01101, 5'b01100:
+                alu_op = ALU_AND;
+
+              5'b01011, 5'b01010:
+                alu_op = ALU_OR;
+
+              5'b01001, 5'b01000:
+                alu_op = ALU_XOR;
+
+              5'b00111:
+                alu_op = ALU_NOT;
+
+              5'b00110:
+                alu_op = ALU_SHIFT;
+
+              5'b00100:
+                alu_op = ALU_SUB;               // CMP instruction uses subtraction to set flags
+                register_write_enable = 1'b0;   // CMP instruction does not write to a register
+              
+            endcase
+
+          end
+        end
+
+        MEMORY_WRITEBACK: begin
+        end
+
+        HALTED: begin
+
+        end
+
+        default: begin
+          next_state = HALTED;
+        end
+
+      endcase
+    end
 
 endmodule
