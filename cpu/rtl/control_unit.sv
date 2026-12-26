@@ -10,15 +10,17 @@ module control_unit (
     output logic register_write_enable,
     output logic flag_write_enable,
     output logic alu_select,
-    output logic memory_data_select,
     output logic memory_address_select,
     output logic memory_read_enable,
     output logic memory_write_enable,
     output logic stack_overflow,
     output logic stack_underflow,
+    output logic return_high_write_enable,
+    output logic pc_target_select,
     output logic halted,
 
     output logic [1:0] writeback_select,
+    output logic [1:0] memory_data_select,
     output logic [1:0] pc_operation,
     output logic [1:0] sp_operation,
 
@@ -26,9 +28,12 @@ module control_unit (
 );
 
 
-  typedef enum logic [1:0] {
+  typedef enum logic [2:0] {
     DECODE_EXECUTE,
     MEMORY_WRITEBACK,
+    CALL_WRITE_HIGH,
+    RET_READ_LOW,
+    RET_COMPLETE,
     HALTED
   } state_t;
 
@@ -68,8 +73,13 @@ module control_unit (
   localparam logic [1:0] MEM_ADDRESS_SELECT_SP = 2'd2;
   localparam logic [1:0] MEM_ADDRESS_SELECT_SP_NEXT = 2'd3;
 
-  localparam logic MEM_DATA_SELECT_RS = 1'b0;
-  localparam logic MEM_DATA_SELECT_IMM8 = 1'b1;
+  localparam logic [1:0] MEM_DATA_SELECT_RS = 2'd0;
+  localparam logic [1:0] MEM_DATA_SELECT_IMM8 = 2'd1;
+  localparam logic [1:0] MEM_DATA_SELECT_RET_LOW = 2'd2;
+  localparam logic [1:0] MEM_DATA_SELECT_RET_HIGH = 2'd3;
+
+  localparam logic PC_TARGET_DECODER = 1'b0;
+  localparam logic PC_TARGET_RETURN  = 1'b1;
 
 
   always_ff @(posedge clk) begin : ControlUnit
@@ -97,6 +107,8 @@ module control_unit (
       alu_op = ALU_ADD;
       stack_underflow = 1'b0;
       stack_overflow = 1'b0;
+      return_high_write_enable = 1'b0;
+      pc_target_select = PC_TARGET_DECODER;
 
       case (current_state)
         DECODE_EXECUTE: begin
@@ -207,7 +219,7 @@ module control_unit (
               end
 
               5'b11000: begin   // POP instruction
-                if (sp > STACK_MAX) begin
+                if (sp >= STACK_TOP) begin
                   stack_underflow = 1'b1;
                   halted = 1'b1;
                   next_state = HALTED;
@@ -216,8 +228,38 @@ module control_unit (
                   memory_read_enable = 1'b1;
 
                   sp_operation = SP_INCREMENT;
-                  next_state = MEMORY_WRITEBACK;
+                  next_state = MEMORY_WRITEBACK;    // 2 cycle operation for POP instruction. Uses same writeback logic as LOAD
                 end
+              end
+
+              5'b10111: begin   // CALL instruction
+                if (sp < STACK_MIN + 1'd1) begin
+                  stack_overflow = 1'b1;
+                  halted = 1'b1;
+                  next_state = HALTED;
+                end else begin
+                  memory_address_select = MEM_ADDRESS_SELECT_SP;
+                  memory_data_select = MEM_DATA_SELECT_RET_LOW;
+                  memory_write_enable = 1'b1;
+
+                  sp_operation = SP_DECREMENT;
+                  next_state = CALL_WRITE_HIGH;
+                end
+              end
+
+              5'b10110: begin   // RET instruction
+                if (sp > STACK_TOP - 8'd2) begin
+                  stack_underflow = 1'b1;
+                  halted = 1'b1;
+                  next_state = HALTED;
+                end else begin
+                  memory_address_select = MEM_ADDRESS_SELECT_SP_NEXT;
+                  memory_read_enable = 1'b1;
+
+                  sp_operation = SP_INCREMENT;
+                  next_state = RET_READ_LOW;   // 3 cycle operation for RET instruction. 
+                end
+              
               end
               
               default: begin
@@ -230,6 +272,34 @@ module control_unit (
           writeback_select = WB_MEM;
           register_write_enable = 1'b1;
           pc_operation = PC_INCREMENT;
+
+          next_state = DECODE_EXECUTE;
+        end
+
+        CALL_WRITE_HIGH: begin
+          memory_address_select = MEM_ADDRESS_SELECT_SP;
+          memory_data_select = MEM_DATA_SELECT_RET_HIGH;
+          memory_write_enable = 1'b1;
+
+          sp_operation = SP_DECREMENT;
+          pc_operation = PC_LOAD;
+
+          next_state = DECODE_EXECUTE;
+        end
+
+        RET_READ_LOW: begin
+          return_high_write_enable = 1'b1;
+
+          memory_address_select = MEM_ADDRESS_SELECT_SP_NEXT;
+          memory_read_enable = 1'b1;
+
+          sp_operation = SP_INCREMENT;
+          next_state = RET_COMPLETE;   // Continue RET operation in next cycle
+        end
+
+        RET_COMPLETE: begin
+          pc_target_selection = PC_TARGET_RETURN;
+          pc_operation = PC_LOAD;
 
           next_state = DECODE_EXECUTE;
         end
